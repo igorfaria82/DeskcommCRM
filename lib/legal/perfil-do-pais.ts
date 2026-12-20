@@ -29,9 +29,10 @@
  *     lei nenhuma. Não há fallback para a lei brasileira: afirmar a LGPD para
  *     um titular em Angola é exatamente a citação errada;
  *   • `paisesOferecidos()` — a lista que o seletor de Configurações mostra —
- *     só inclui país com citação revisada. O registro pode conhecer mais
- *     países do que a lista oferece; é o que permite preparar o trabalho sem
- *     publicar o que ninguém revisou.
+ *     só inclui país com citação revisada, exceto o perfil genérico "Outro
+ *     país", que não cita lei nenhuma e por isso não precisa de revisão. O
+ *     registro pode conhecer mais países do que a lista oferece; é o que
+ *     permite preparar o trabalho sem publicar o que ninguém revisou.
  *
  * ─── Portugal: revisão feita por IA, por delegação do dono (doc 88) ───────
  *
@@ -112,6 +113,12 @@ export interface DocumentoDoTitular {
    * sempre, para não mexer no que quem já usa conhece.
    */
   mensagemInvalido: string;
+  /**
+   * O aviso do 409 de documento repetido, pronto, como `mensagemInvalido`.
+   * Ausente = "Já existe um contato com este documento." (o perfil genérico
+   * não tem CPF, e o aviso não pode dizer que tem).
+   */
+  mensagemRepetido?: string;
   /** `true` quando o validador confere dígito verificador, e não só a forma. */
   confereDigito: boolean;
   /**
@@ -149,6 +156,26 @@ export interface EmpresaDoPais {
   rotuloNumero: string;
 }
 
+/**
+ * Os campos FIXOS do formulário de contato que variam de país para país.
+ *
+ * O Brasil tem CEP e UF; Portugal usa CEP e UF no formulário atual; um país
+ * genérico (ou outro país sem esses campos) esconde os dois. A omissão de
+ * `formulario` no perfil cai no padrão histórico: Brasil e Portugal mostram
+ * CEP e UF; os demais perfis, não.
+ */
+export interface FormularioDoPais {
+  /** Mostra o campo de CEP e liga a consulta de CEP? */
+  usaCep?: boolean;
+  /** Mostra o campo de UF? */
+  usaUf?: boolean;
+}
+
+export interface CamposDoFormularioDoPais {
+  usaCep: boolean;
+  usaUf: boolean;
+}
+
 export interface LeiCitada {
   /** Sigla pela qual a lei é conhecida: "LGPD", "GDPR". */
   nome: string;
@@ -167,11 +194,36 @@ export interface LeiCitada {
    */
   revisadaPorIa?: true;
   /**
-   * Como o documento de acesso rotula a citação. Ausente = "Base legal", o
-   * rótulo de sempre — o Brasil não declara este campo, e por isso o
-   * `data.json` brasileiro não ganha chave nova.
+   * Como o documento de acesso rotula a citação.
+   *
+   * O Brasil DECLARA desde a issue #2344: "Base legal" era impreciso ali — o
+   * art. 18 da LGPD é um DIREITO do titular, e a base legal fica nos arts. 7 e
+   * 11. Portugal já usava "Direito exercido" (doc 88), e o rótulo brasileiro
+   * passa a ser o mesmo. Ausente = o renderizador cai no rótulo do perfil
+   * padrão, e país sem lei revisada não chega aqui (a citação é `null`).
    */
   rotuloNoDocumento?: string;
+}
+
+/**
+ * Os papéis legais como o PAÍS os chama — o rótulo do rodapé do relatório e do
+ * documento de acesso.
+ *
+ * "Controlador" e "Encarregado (DPO)" são os termos da LGPD brasileira. No
+ * RGPD em português de Portugal os mesmos papéis são "Responsável pelo
+ * tratamento" (art. 4.º, n.º 7) e "Encarregado da proteção de dados" (art.
+ * 37.º) — e uma organização portuguesa lia os dois termos brasileiros no PDF
+ * que o próprio sistema gerava para o titular dela (issue #2344).
+ *
+ * Mesma razão de `empresa` e `documento`: o vocabulário legal é propriedade do
+ * país, e não do componente. Os valores brasileiros são o PADRÃO do produto —
+ * quem renderiza sem perfil (payload de teste, país sem registro) usa os dele.
+ */
+export interface PapeisDoPais {
+  /** O responsável pelos dados: "Controlador" (BR), "Responsável pelo tratamento" (PT). */
+  controlador: string;
+  /** O contato do titular: "Encarregado (DPO)" (BR), "Encarregado da proteção de dados" (PT). */
+  encarregado: string;
 }
 
 /**
@@ -203,6 +255,12 @@ export interface PerfilDoPais {
   codigo: CodigoDePais;
   /** Nome do país como o operador o lê. */
   nome: string;
+  /**
+   * Perfil genérico ("Outro país"), sem lei revisada: é oferecido no seletor
+   * mesmo sem `lei.revisada` porque não cita lei nenhuma nem confere dígito.
+   * Países reais sem citação revisada continuam fora da lista.
+   */
+  generico?: true;
   documento: DocumentoDoTitular;
   /**
    * Os rótulos da tela da ORGANIZAÇÃO — nome legal e número da empresa.
@@ -212,6 +270,11 @@ export interface PerfilDoPais {
    */
   empresa: EmpresaDoPais;
   /**
+   * Os campos fixos do formulário de contato (CEP/UF) que este país usa.
+   * Omitido = Brasil e Portugal mostram CEP e UF; os demais escondem.
+   */
+  formulario?: FormularioDoPais;
+  /**
    * Um telefone DESTE país em E.164, para o exemplo dos formulários.
    *
    * Mora aqui porque o campo é o mesmo em toda tela e o exemplo não é: o
@@ -219,8 +282,37 @@ export interface PerfilDoPais {
    * brasileiro a quem cadastra cliente em Lisboa. País novo declara o seu.
    */
   telefoneExemplo: string;
+  /**
+   * A LÍNGUA dos destinatários deste país, em BCP-47 (`pt-BR`, `pt-PT`).
+   *
+   * Decide o `lang` do HTML e a língua dos textos que saem do produto para quem
+   * está no país — o alarme ao encarregado (`lib/lgpd/sla-alarm.ts`) é o
+   * primeiro consumidor (issue #2347, item 2). NÃO é a língua da INTERFACE
+   * (`lib/i18n/idiomas`): a interface segue quem opera, e um país pode falar uma
+   * variante que o seletor de idioma não oferece (`pt-PT`). Obrigatória de
+   * propósito, pela mesma razão de `empresa`: país novo declara a sua, e o
+   * esquecimento vira erro de tipo em vez de texto em português calado.
+   */
+  idioma: string;
+  /**
+   * O FUSO SUGERIDO ao escolher este país no seletor (issue #2347, item 4).
+   *
+   * Não é o fuso GRAVADO nem o `FUSO_PADRAO` do produto: uma organização de
+   * Portugal que nunca trocou o fuso continua com `America/Sao_Paulo` (o
+   * DEFAULT da coluna) e mandava ao titular datas em GMT-3. O seletor de país
+   * oferece este valor, e quem escolhe ainda pode recusá-lo trocando o fuso.
+   */
+  fusoDoSugerido: string;
   /** `null` quando o país ainda não tem lei revisada para citar. */
   lei: LeiCitada | null;
+  /**
+   * Os papéis do documento, no vocabulário do país (issue #2344).
+   *
+   * Vêm do perfil junto com `lei`, porque a mesma troca de país troca os dois:
+   * o rodapé do relatório que o titular recebe num país não pode chamar o
+   * responsável pelos dados por um nome que a lei daquele país não usa.
+   */
+  papel: PapeisDoPais;
   /**
    * A autoridade a quem o titular reclama (art. 15.º, n.º 1, al. f)). Ausente
    * em países cuja citação não foi revisada — e o Brasil, cujo documento segue
@@ -280,6 +372,7 @@ const DOCUMENTO_BR: DocumentoDoTitular = {
   exemplo: "000.000.000-00",
   regra: "dígito verificador (mod-11 da Receita Federal)",
   mensagemInvalido: "CPF inválido",
+  mensagemRepetido: "Já existe um contato com este CPF.",
   confereDigito: true,
   apelidosDoCabecalho: ["cpf"],
   valida: isValidCpf,
@@ -296,11 +389,25 @@ const PERFIL_BR: PerfilDoPais = {
     rotuloNumero: "CNPJ",
   },
   telefoneExemplo: "+5511999998888",
+  idioma: "pt-BR",
+  fusoDoSugerido: "America/Sao_Paulo",
   lei: {
     nome: "LGPD",
     numero: "Lei nº 13.709/2018",
     artigo: "Art. 18, II",
     revisada: true,
+    // O art. 18 da LGPD é um DIREITO do titular (o art. 18, II, o de acesso),
+    // e não uma base legal — esta fica nos arts. 7 e 11. Portugal já rotulava
+    // "Direito exercido" (doc 88); o Brasil passa a rotular igual (issue #2344).
+    // O `data.json` brasileiro NÃO ganha chave nova: `foraDoBrasil` continua
+    // devolvendo `{}` para o padrão, e o rótulo sai do PERFIL no renderizador.
+    rotuloNoDocumento: "Direito exercido",
+  },
+  // Os papéis como a LGPD os chama — e o padrão do produto: quem renderiza
+  // sem perfil usa estes (issue #2344).
+  papel: {
+    controlador: "Controlador",
+    encarregado: "Encarregado (DPO)",
   },
   calendario: {
     feriados: HOLIDAYS_BR_ISO,
@@ -328,6 +435,7 @@ const DOCUMENTO_PT: DocumentoDoTitular = {
   exemplo: "123 456 789",
   regra: "dígito de controlo (mod-11 da Autoridade Tributária)",
   mensagemInvalido: "NIF inválido",
+  mensagemRepetido: "Já existe um contato com este NIF.",
   confereDigito: true,
   apelidosDoCabecalho: ["nif", "contribuinte"],
   valida: isValidNif,
@@ -346,6 +454,8 @@ const PERFIL_PT: PerfilDoPais = {
     rotuloNumero: "NIPC",
   },
   telefoneExemplo: "+351912345678",
+  idioma: "pt-PT",
+  fusoDoSugerido: "Europe/Lisbon",
   lei: {
     nome: "RGPD",
     numero: "Regulamento (UE) 2016/679",
@@ -355,6 +465,15 @@ const PERFIL_PT: PerfilDoPais = {
     revisada: true,
     revisadaPorIa: true,
     rotuloNoDocumento: "Direito exercido",
+  },
+  // Os papéis como o RGPD em pt-PT os chama: "responsável pelo tratamento"
+  // (art. 4.º, n.º 7) e "encarregado da proteção de dados" (art. 37.º) — as
+  // fontes são as mesmas da revisão do doc 88 (JO L 119), com a mesma ressalva
+  // de revisão por IA. Enquanto o rodapé dizia "Controlador" e "Encarregado
+  // (DPO)", o titular português lia o vocabulário da lei brasileira.
+  papel: {
+    controlador: "Responsável pelo tratamento",
+    encarregado: "Encarregado da proteção de dados",
   },
   // Alínea f) do art. 15.º, n.º 1: a autoridade portuguesa. Conferida em
   // 2026-10-05 na fonte primária (site oficial da CNPD) junto com o resto da
@@ -405,10 +524,61 @@ const PERFIL_PT: PerfilDoPais = {
 };
 
 /**
+ * O PERFIL GENÉRICO — para quem atende um país que ainda não tem perfil
+ * próprio (issue #5285, saída 2).
+ *
+ * Não cita lei (não há citação revisada), aceita o documento como TEXTO LIVRE
+ * sem prometer dígito verificador e telefone só em E.164. No endereço, CEP e
+ * UF não existem: o formulário mostra só os campos que cabem em qualquer país.
+ * O Brasil e Portugal não mudam — cada um continua com o seu perfil.
+ */
+export const PAIS_GENERICO: CodigoDePais = "XX";
+
+const DOCUMENTO_GENERICO: DocumentoDoTitular = {
+  rotulo: "Documento",
+  exemplo: "Número do documento",
+  regra: "texto livre, sem validação de dígito",
+  mensagemInvalido: "Documento inválido",
+  confereDigito: false,
+  apelidosDoCabecalho: ["documento", "identidade", "bilhete", "nif"],
+  valida: (valor) => valor.trim().length > 0,
+  normaliza: (valor) => valor.trim(),
+};
+
+const PERFIL_GENERICO: PerfilDoPais = {
+  codigo: PAIS_GENERICO,
+  nome: "Outro país",
+  generico: true,
+  documento: DOCUMENTO_GENERICO,
+  empresa: {
+    rotuloNomeLegal: "Nome legal",
+    rotuloNumero: "Número da empresa",
+  },
+  formulario: {
+    usaCep: false,
+    usaUf: false,
+  },
+  telefoneExemplo: "+244923456789",
+  idioma: "pt-BR",
+  fusoDoSugerido: "UTC",
+  lei: null,
+  papel: {
+    controlador: "Controlador",
+    encarregado: "Encarregado (DPO)",
+  },
+  calendario: {
+    feriados: [],
+    rotulo: "feriados nacionais do país",
+  },
+  padroesDePii: [],
+};
+
+/**
  * O registro de países conhecidos.
  *
  * ⚠️ Conhecer ≠ oferecer. A lista que o operador escolhe é
- * `paisesOferecidos()`, e ela exige `lei.revisada`. Entram aqui, à medida do
+ * `paisesOferecidos()`, e ela exige `lei.revisada` — com a única exceção do
+ * perfil genérico, que não cita lei nenhuma. Entram aqui, à medida do
  * trabalho de cada país: documento (forma, e checksum só quando é público),
  * lei com citação revisada, calendário de feriados e padrões de PII. País
  * incompleto mora aqui com o que já tem — nunca meio perfil publicado.
@@ -419,6 +589,7 @@ const PERFIL_PT: PerfilDoPais = {
 export const PERFIS_DO_PAIS: Record<CodigoDePais, PerfilDoPais> = {
   BR: PERFIL_BR,
   PT: PERFIL_PT,
+  [PAIS_GENERICO]: PERFIL_GENERICO,
 };
 
 /** O perfil de um código; vazio ou desconhecido degrada para o Brasil. */
@@ -431,8 +602,23 @@ export function perfilDoPais(codigo: CodigoDePais | null | undefined): PerfilDoP
 /** O que o seletor de Configurações › Empresa oferece. */
 export function paisesOferecidos(): PerfilDoPais[] {
   return Object.values(PERFIS_DO_PAIS)
-    .filter((p) => p.lei?.revisada === true)
+    .filter((p) => p.lei?.revisada === true || p.generico === true)
     .sort((a, b) => a.nome.localeCompare(b.nome));
+}
+
+/**
+ * Os campos fixos do formulário de contato deste país.
+ *
+ * Brasil e Portugal mantêm CEP e UF (o caminho de sempre); qualquer outro
+ * perfil esconde os dois, a menos que declare `formulario` dizendo o contrário.
+ * O formulário e o schema leem daqui — nenhum componente decide sozinho.
+ */
+export function camposDoFormularioDeContato(perfil: PerfilDoPais): CamposDoFormularioDoPais {
+  const padrao = perfil.codigo === "BR" || perfil.codigo === "PT";
+  return {
+    usaCep: perfil.formulario?.usaCep ?? padrao,
+    usaUf: perfil.formulario?.usaUf ?? padrao,
+  };
 }
 
 /** A citação pronta para o documento, ou `null` quando não há lei revisada. */

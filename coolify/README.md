@@ -2,11 +2,11 @@
 
 Destino: infraestrutura do fork; preserva os serviços e os volumes persistentes.
 
-O WAHA usa por padrão `devlikeapro/waha:noweb-arm-2026.7.2`, nativo para esta VPS
+O WAHA usa por padrão `devlikeapro/waha:noweb-arm-2026.11.1`, nativo para esta VPS
 ARM64 e compatível com o engine NOWEB. Uma `WAHA_IMAGE` já salva no Coolify prevalece
-sobre esse padrão: se ela ainda aponta para `latest-2026.7.2`, atualize somente essa
-variável para `devlikeapro/waha:noweb-arm-2026.7.2`. Em AMD64, escolha explicitamente
-`devlikeapro/waha:latest-2026.7.2`.
+sobre esse padrão: se ela ainda aponta para `latest-2026.11.1` ou `noweb-arm-2026.7.2`, atualize somente essa
+variável para `devlikeapro/waha:noweb-arm-2026.11.1`. Em AMD64, escolha explicitamente
+`devlikeapro/waha:latest-2026.11.1`.
 
 O Caddy continua definido, mas só é iniciado com o profile
 `caddy-nao-usado-com-proxy-externo`. Nesta instalação, o Coolify gerencia domínio e

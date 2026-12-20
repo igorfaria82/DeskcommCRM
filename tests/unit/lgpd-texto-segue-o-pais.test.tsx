@@ -22,12 +22,39 @@
  * diferença é só essa: um parágrafo com o link no HTML e, no texto, o link e
  * "Os dois links expiram" no lugar de "O link expira". O resto segue byte a byte.
  *
+ * Quarta exceção, esta também regravando fixture, e por decisão escrita na
+ * issue #2344: o rótulo da citação brasileiro deixa de ser "Base legal" — o
+ * art. 18 da LGPD é um DIREITO do titular, e a base legal fica nos arts. 7 e
+ * 11 (Portugal já rotulava "Direito exercido"). Só a PALAVRA do rótulo muda;
+ * a citação, o prazo, os links e a estrutura continuam os mesmos, e as
+ * comparações seguem byte a byte contra o fixture regravado.
+ *
+ * Quinta exceção: o rodapé do PDF virou UMA string no JSX (o rótulo vem do
+ * perfil, e não mais de texto estático ao lado da interpolação). O `join` por
+ * filho de texto perdeu separadores (`\u0001`) que eram detalhe do parser — o
+ * TEXTO visível do rodapé não muda, e `lgpd-pdf-meet.test.ts` continua casando
+ * a extração do PDF real.
+ *
+ *
  * Terceira exceção, e esta NÃO regrava fixture: o doc 110 (resposta 2A) dá ao
  * `data.json` brasileiro TODAS as mensagens (`messages_completas`) e a lista
  * das seções no limite (`secoes_no_limite`), como Portugal. `data-*.json`
  * segue o gravado em c85293f05: o payload brasileiro é comparado a ele SEM
  * essas duas chaves (`semAsChavesDoDoc110`), o que prova que nenhuma outra
  * mudou, e um caso à parte cobra que as duas estão lá.
+ *
+ * Sexta exceção, regravando `data-*.json`: a seção `lead_attachments` (#3229),
+ * os anexos dos negócios do titular. Entra pela regra já escrita para
+ * `lead_notes` (#1957, Art. 18 II): o que a cascata apaga a pedido dele é o que
+ * se entrega a pedido dele. A diferença nos dois arquivos é só a linha
+ * `"lead_attachments": []`; o resto segue byte a byte.
+ *
+ * Sétima exceção, regravando `email.json`, `alarmes.json` e
+ * `alarmes-store-redact.json`: o PR #6321 põe os e-mails na moldura comum
+ * (`lib/email/templates/estrutura.ts`). O que mudou é só a casca: o nome da
+ * marca no cabeçalho e no rodapé. Assunto, texto puro, destinatário, links e
+ * o texto do corpo seguem iguais aos da gravação anterior; as comparações
+ * continuam byte a byte contra o fixture regravado.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -328,7 +355,9 @@ describe("data.json e PDF de acesso", () => {
     }
   });
 
-  it("Brasil: o texto do PDF é o de antes, com \"Base legal\"", async () => {
+  it("Brasil: o texto do PDF é o de antes, com o rótulo \"Direito exercido\" (#2344)", async () => {
+    // O rótulo vem do PERFIL do Brasil (`lei.rotuloNoDocumento`), e não mais
+    // de um literal no renderizador: o art. 18 é um direito, não uma base.
     const { cheio } = await dataJson(null, "America/Sao_Paulo");
     expect(pdfDe(cheio).join("\u0001")).toBe(fixture("pdf-textos.txt"));
   });
@@ -345,10 +374,22 @@ describe("data.json e PDF de acesso", () => {
     const pdf = pdfDe(cheio, { contato: { cpf_informado_na_conversa: true } });
     const i = pdf.indexOf("Informado na conversa (***.***.*47-25)");
     expect(pdf.slice(i - 2, i)).toEqual(["CPF", ":"]);
-    // O que está guardado na coluna, numa organização portuguesa, é o NIF.
+    // O que está guardado vem da coluna `cpf_encrypted`, que não registra o
+    // tipo do documento: numa organização portuguesa o rótulo do país é "NIF",
+    // mas o valor guardado pode ser CPF — por isso "NIF ou CPF" (#2347).
     const guardado = pdfDe(cheio, { contato: { cpf_present: true } });
     const j = guardado.indexOf("Armazenado (criptografado)");
-    expect(guardado.slice(j - 2, j)).toEqual(["NIF", ":"]);
+    expect(guardado.slice(j - 2, j)).toEqual(["NIF ou CPF", ":"]);
+  });
+
+  it("Brasil: o valor guardado continua rotulado só \"CPF\", sem \"ou CPF\" (#2347)", async () => {
+    // No Brasil o rótulo do país já é "CPF"; a regra do valor guardado
+    // (`rotuloDoValorGuardado`) não acrescenta nada. Nenhuma fixture muda.
+    const { cheio } = await dataJson(null, "America/Sao_Paulo");
+    const pdf = pdfDe(cheio, { contato: { cpf_present: true } });
+    const j = pdf.indexOf("Armazenado (criptografado)");
+    expect(pdf.slice(j - 2, j)).toEqual(["CPF", ":"]);
+    expect(pdf.join("")).not.toContain("ou CPF");
   });
 
   it("Portugal: o aviso de assinatura pendente não nomeia a LGPD", async () => {

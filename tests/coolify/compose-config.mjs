@@ -34,7 +34,7 @@ function configuration(file, variables = {}, allProfiles = true) {
 
 try {
   const resolved = configuration(current);
-  assert.equal(resolved.services.waha.image, "devlikeapro/waha:noweb-arm-2026.7.2");
+  assert.equal(resolved.services.waha.image, "devlikeapro/waha:noweb-arm-2026.11.1");
   assert.equal(resolved.services.waha.environment.WHATSAPP_DEFAULT_ENGINE, "NOWEB");
   assert.equal(resolved.services.waha.environment.WHATSAPP_HOOK_URL, "http://app:3000/api/v1/webhooks/waha");
   for (const aliases of [{}, { CRM_WAHA_API_KEY: "", CRM_WAHA_API_KEY_SHA512: "" }, {
@@ -51,8 +51,8 @@ try {
     }
     assert.equal(config.services.waha.environment.WAHA_API_KEY, `sha512:${expectedHash}`);
   }
-  const override = configuration(current, { WAHA_IMAGE: "devlikeapro/waha:latest-2026.7.2" });
-  assert.equal(override.services.waha.image, "devlikeapro/waha:latest-2026.7.2");
+  const override = configuration(current, { WAHA_IMAGE: "devlikeapro/waha:latest-2026.11.1" });
+  assert.equal(override.services.waha.image, "devlikeapro/waha:latest-2026.11.1");
   const defaults = configuration(current, {}, false);
   assert.equal(defaults.services.caddy, undefined);
   assert.equal(defaults.services.wacalls, undefined);
